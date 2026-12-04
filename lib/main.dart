@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -74,7 +75,39 @@ const Map<String, String> _en = {
   'حفظ التغييرات': 'Save changes',
   'قفل التطبيق': 'Lock app',
   'اللغة': 'Language',
+  'الوضع الداكن': 'Dark mode',
+  'تصدير المصروفات (CSV)': 'Export expenses (CSV)',
+  'تم نسخ المصروفات بصيغة CSV، الصقها في أي تطبيق':
+      'Expenses copied as CSV. Paste them into any app.',
+  'لا توجد مصروفات للتصدير': 'No expenses to export',
+  'بحث وسجل المصروفات': 'Search & history',
+  'ابحث بالوصف أو التصنيف': 'Search by description or category',
+  'الكل': 'All',
+  'نتيجة': 'results',
+  'لا توجد نتائج': 'No results',
+  'الحساب': 'Account',
+  'التفضيلات': 'Preferences',
+  'الأمان': 'Security',
+  'البيانات': 'Data',
+  'يُحفظ هذا على جهازك فقط': 'Stored on this device only',
+  'البريد الإلكتروني غير صالح': 'Invalid email address',
+  'رقم الهاتف غير صالح': 'Invalid phone number',
+  'تجاهل التغييرات؟': 'Discard changes?',
+  'لديك تغييرات غير محفوظة.': 'You have unsaved changes.',
+  'تجاهل': 'Discard',
+  'البقاء': 'Stay',
 };
+
+final ValueNotifier<bool> appDark = ValueNotifier<bool>(false);
+
+Future<void> setDark(bool value) async {
+  appDark.value = value;
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.setBool('dark', value);
+}
+
+String fmtDate(DateTime d) =>
+    '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
 String t(String ar) => appLang.value == 'ar' ? ar : (_en[ar] ?? ar);
 
@@ -110,7 +143,7 @@ class LangBuilder extends StatelessWidget {
   Widget build(BuildContext context) {
     return ValueListenableBuilder<String>(
       valueListenable: appLang,
-      builder: (context, _, _) => builder(context),
+      builder: (context, _, __) => builder(context),
     );
   }
 }
@@ -161,10 +194,17 @@ class AppBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDarkTheme = Theme.of(context).brightness == Brightness.dark;
     final colors = dark
         ? const [Color(0xFF004D40), Color(0xFF00897B), Color(0xFF4DB6AC)]
+        : isDarkTheme
+        ? const [Color(0xFF0E1B1A), Color(0xFF0F1D1B), Color(0xFF0D1918)]
         : const [Color(0xFFD7EFEC), Color(0xFFF1FAF9), Color(0xFFFFFFFF)];
-    final bubble = dark ? const Color(0x14FFFFFF) : const Color(0x1A00897B);
+    final bubble = dark
+        ? const Color(0x14FFFFFF)
+        : isDarkTheme
+        ? const Color(0x0D4DB6AC)
+        : const Color(0x1A00897B);
 
     return Container(
       width: double.infinity,
@@ -194,6 +234,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
   appLang.value = prefs.getString('lang') ?? 'ar';
+  appDark.value = prefs.getBool('dark') ?? false;
   runApp(const MyApp());
 }
 
@@ -215,19 +256,25 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<String>(
-      valueListenable: appLang,
-      builder: (context, lang, _) => MaterialApp(
-        title: t('مصروفي اليومي'),
-        theme: ThemeData(
-          colorSchemeSeed: const Color.fromARGB(255, 10, 187, 169),
-          useMaterial3: true,
+    return ValueListenableBuilder<bool>(
+      valueListenable: appDark,
+      builder: (context, dark, _) => ValueListenableBuilder<String>(
+        valueListenable: appLang,
+        builder: (context, lang, _) => MaterialApp(
+          title: t('مصروفي اليومي'),
+          theme: ThemeData(colorSchemeSeed: Colors.teal, useMaterial3: true),
+          darkTheme: ThemeData(
+            colorSchemeSeed: Colors.teal,
+            brightness: Brightness.dark,
+            useMaterial3: true,
+          ),
+          themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+          builder: (context, child) => Directionality(
+            textDirection: lang == 'ar' ? TextDirection.rtl : TextDirection.ltr,
+            child: child!,
+          ),
+          home: const WelcomePage(),
         ),
-        builder: (context, child) => Directionality(
-          textDirection: lang == 'ar' ? TextDirection.rtl : TextDirection.ltr,
-          child: child!,
-        ),
-        home: const WelcomePage(),
       ),
     );
   }
@@ -561,6 +608,16 @@ class _HomePageState extends State<HomePage> {
               ),
               actions: [
                 const LangToggle(),
+                IconButton(
+                  icon: const Icon(Icons.search),
+                  tooltip: t('بحث وسجل المصروفات'),
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => SearchPage(expenses: _expenses),
+                    ),
+                  ),
+                ),
                 IconButton(
                   icon: const Icon(Icons.person_outline),
                   tooltip: t('الملف الشخصي'),
@@ -1073,9 +1130,11 @@ class _LockPageState extends State<LockPage> {
           FilledButton(
             onPressed: () async {
               final lang = appLang.value;
+              final dark = appDark.value;
               final prefs = await SharedPreferences.getInstance();
               await prefs.clear();
               await prefs.setString('lang', lang);
+              await prefs.setBool('dark', dark);
               if (!mounted || !ctx.mounted) return;
               Navigator.pop(ctx);
               setState(() {
@@ -1252,6 +1311,29 @@ class _ProfilePageState extends State<ProfilePage> {
   final _nameCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
+  String _savedName = '';
+  String _savedEmail = '';
+  String _savedPhone = '';
+
+  static final RegExp _emailRe = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+  static final RegExp _phoneRe = RegExp(r'^\+?[0-9\s-]{7,15}$');
+
+  bool get _emailValid {
+    final v = _emailCtrl.text.trim();
+    return v.isEmpty || _emailRe.hasMatch(v);
+  }
+
+  bool get _phoneValid {
+    final v = _phoneCtrl.text.trim();
+    return v.isEmpty || _phoneRe.hasMatch(v);
+  }
+
+  bool get _dirty =>
+      _nameCtrl.text.trim() != _savedName ||
+      _emailCtrl.text.trim() != _savedEmail ||
+      _phoneCtrl.text.trim() != _savedPhone;
+
+  bool get _canSave => _dirty && _emailValid && _phoneValid;
 
   @override
   void initState() {
@@ -1271,18 +1353,30 @@ class _ProfilePageState extends State<ProfilePage> {
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
     setState(() {
-      _nameCtrl.text = prefs.getString('profile_name') ?? '';
-      _emailCtrl.text = prefs.getString('profile_email') ?? '';
-      _phoneCtrl.text = prefs.getString('profile_phone') ?? '';
+      _savedName = prefs.getString('profile_name') ?? '';
+      _savedEmail = prefs.getString('profile_email') ?? '';
+      _savedPhone = prefs.getString('profile_phone') ?? '';
+      _nameCtrl.text = _savedName;
+      _emailCtrl.text = _savedEmail;
+      _phoneCtrl.text = _savedPhone;
     });
   }
 
   Future<void> _saveProfile() async {
+    final name = _nameCtrl.text.trim();
+    final email = _emailCtrl.text.trim();
+    final phone = _phoneCtrl.text.trim();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('profile_name', _nameCtrl.text.trim());
-    await prefs.setString('profile_email', _emailCtrl.text.trim());
-    await prefs.setString('profile_phone', _phoneCtrl.text.trim());
+    await prefs.setString('profile_name', name);
+    await prefs.setString('profile_email', email);
+    await prefs.setString('profile_phone', phone);
     if (!mounted) return;
+    setState(() {
+      _savedName = name;
+      _savedEmail = email;
+      _savedPhone = phone;
+    });
+    FocusScope.of(context).unfocus();
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(t('تم حفظ المعلومات'))));
   }
@@ -1390,12 +1484,69 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
-  InputDecoration _field(String label, IconData icon) => InputDecoration(
+  Future<void> _exportCsv() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('expenses');
+    final list = raw == null
+        ? <Expense>[]
+        : (jsonDecode(raw) as List)
+              .map((e) => Expense.fromJson(e as Map<String, dynamic>))
+              .toList();
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+
+    if (list.isEmpty) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(t('لا توجد مصروفات للتصدير'))),
+      );
+      return;
+    }
+
+    list.sort((a, b) => a.date.compareTo(b.date));
+    String q(String v) => '"' + v.replaceAll('"', '""') + '"';
+    final buffer = StringBuffer('date,title,category,amount\n');
+    for (final e in list) {
+      buffer.writeln(
+        [
+          e.date.toIso8601String().substring(0, 16).replaceFirst('T', ' '),
+          q(e.title),
+          q(t(e.category)),
+          e.amount.toString(),
+        ].join(','),
+      );
+    }
+    await Clipboard.setData(ClipboardData(text: buffer.toString()));
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(t('تم نسخ المصروفات بصيغة CSV، الصقها في أي تطبيق')),
+      ),
+    );
+  }
+
+  InputDecoration _field(
+    BuildContext context,
+    String label,
+    IconData icon, {
+    String? errorText,
+  }) => InputDecoration(
     labelText: label,
+    errorText: errorText,
     prefixIcon: Icon(icon),
     border: const OutlineInputBorder(),
     filled: true,
-    fillColor: const Color(0xCCFFFFFF),
+    fillColor: Theme.of(context).colorScheme.surface,
+  );
+
+  Widget _sectionHeader(String text) => Padding(
+    padding: const EdgeInsetsDirectional.only(start: 4, top: 24, bottom: 8),
+    child: Text(
+      text,
+      style: TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        color: Theme.of(context).colorScheme.primary,
+      ),
+    ),
   );
 
   @override
@@ -1403,6 +1554,326 @@ class _ProfilePageState extends State<ProfilePage> {
     return LangBuilder(
       builder: (context) {
         final name = _nameCtrl.text.trim();
+
+        return PopScope(
+          canPop: !_dirty,
+          onPopInvokedWithResult: (didPop, result) async {
+            if (didPop) return;
+            final discard = await showDialog<bool>(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                title: Text(t('تجاهل التغييرات؟')),
+                content: Text(t('لديك تغييرات غير محفوظة.')),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx, false),
+                    child: Text(t('البقاء')),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(ctx, true),
+                    child: Text(t('تجاهل')),
+                  ),
+                ],
+              ),
+            );
+            if (discard == true && context.mounted) Navigator.pop(context);
+          },
+          child: AppBackground(
+            child: Scaffold(
+              backgroundColor: Colors.transparent,
+              appBar: AppBar(
+                backgroundColor: Colors.transparent,
+                scrolledUnderElevation: 0,
+                leading: IconButton(
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: () => Navigator.maybePop(context),
+                ),
+                title: Text(t('الملف الشخصي')),
+              ),
+              body: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    children: [
+                      const SizedBox(height: 8),
+                      Center(
+                        child: CircleAvatar(
+                          radius: 44,
+                          backgroundColor: Theme.of(context)
+                              .colorScheme
+                              .primary,
+                          child: name.isEmpty
+                              ? Icon(
+                                  Icons.person,
+                                  size: 44,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onPrimary,
+                                )
+                              : Text(
+                                  name.substring(0, 1).toUpperCase(),
+                                  style: TextStyle(
+                                    fontSize: 36,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onPrimary,
+                                  ),
+                                ),
+                        ),
+                      ),
+
+                      // ── Account ──
+                      _sectionHeader(t('الحساب')),
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(
+                          start: 4,
+                          bottom: 12,
+                        ),
+                        child: Text(
+                          t('يُحفظ هذا على جهازك فقط'),
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      TextField(
+                        controller: _nameCtrl,
+                        textInputAction: TextInputAction.next,
+                        autofillHints: const [AutofillHints.name],
+                        style: const TextStyle(fontSize: 16),
+                        onChanged: (_) => setState(() {}),
+                        decoration: _field(
+                          context,
+                          t('الاسم'),
+                          Icons.person_outline,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _emailCtrl,
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.next,
+                        autofillHints: const [AutofillHints.email],
+                        style: const TextStyle(fontSize: 16),
+                        onChanged: (_) => setState(() {}),
+                        decoration: _field(
+                          context,
+                          t('البريد الإلكتروني'),
+                          Icons.email_outlined,
+                          errorText: _emailValid
+                              ? null
+                              : t('البريد الإلكتروني غير صالح'),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _phoneCtrl,
+                        keyboardType: TextInputType.phone,
+                        textInputAction: TextInputAction.done,
+                        autofillHints: const [AutofillHints.telephoneNumber],
+                        style: const TextStyle(fontSize: 16),
+                        onChanged: (_) => setState(() {}),
+                        decoration: _field(
+                          context,
+                          t('رقم الهاتف'),
+                          Icons.phone_outlined,
+                          errorText: _phoneValid
+                              ? null
+                              : t('رقم الهاتف غير صالح'),
+                        ),
+                      ),
+
+                      // ── Preferences ──
+                      _sectionHeader(t('التفضيلات')),
+                      Card(
+                        margin: EdgeInsets.zero,
+                        clipBehavior: Clip.antiAlias,
+                        child: Column(
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      const Icon(Icons.translate),
+                                      const SizedBox(width: 16),
+                                      Text(
+                                        t('اللغة'),
+                                        style: const TextStyle(fontSize: 16),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 12),
+                                  ValueListenableBuilder<String>(
+                                    valueListenable: appLang,
+                                    builder: (context, lang, _) =>
+                                        SegmentedButton<String>(
+                                          showSelectedIcon: false,
+                                          segments: const [
+                                            ButtonSegment<String>(
+                                              value: 'ar',
+                                              label: Text('العربية'),
+                                            ),
+                                            ButtonSegment<String>(
+                                              value: 'en',
+                                              label: Text('English'),
+                                            ),
+                                          ],
+                                          selected: {lang},
+                                          onSelectionChanged: (s) =>
+                                              setLang(s.first),
+                                        ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Divider(height: 1),
+                            ValueListenableBuilder<bool>(
+                              valueListenable: appDark,
+                              builder: (context, dark, _) => ListTile(
+                                leading: const Icon(Icons.dark_mode_outlined),
+                                title: Text(
+                                  t('الوضع الداكن'),
+                                  style: const TextStyle(fontSize: 16),
+                                ),
+                                trailing: Switch(
+                                  value: dark,
+                                  onChanged: setDark,
+                                  thumbIcon: WidgetStateProperty.resolveWith(
+                                    (states) => Icon(
+                                      states.contains(WidgetState.selected)
+                                          ? Icons.dark_mode
+                                          : Icons.light_mode,
+                                    ),
+                                  ),
+                                ),
+                                onTap: () => setDark(!dark),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      // ── Security ──
+                      _sectionHeader(t('الأمان')),
+                      Card(
+                        margin: EdgeInsets.zero,
+                        clipBehavior: Clip.antiAlias,
+                        child: Column(
+                          children: [
+                            ListTile(
+                              leading: const Icon(Icons.lock_outline),
+                              title: Text(
+                                t('تغيير رمز القفل'),
+                                style: const TextStyle(fontSize: 16),
+                              ),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: _changePin,
+                            ),
+                            const Divider(height: 1),
+                            ListTile(
+                              leading: const Icon(Icons.logout),
+                              title: Text(
+                                t('قفل التطبيق'),
+                                style: const TextStyle(fontSize: 16),
+                              ),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: _lock,
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      // ── Data ──
+                      _sectionHeader(t('البيانات')),
+                      Card(
+                        margin: EdgeInsets.zero,
+                        clipBehavior: Clip.antiAlias,
+                        child: ListTile(
+                          leading: const Icon(Icons.file_download_outlined),
+                          title: Text(
+                            t('تصدير المصروفات (CSV)'),
+                            style: const TextStyle(fontSize: 16),
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: _exportCsv,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              bottomNavigationBar: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  child: Align(
+                    heightFactor: 1,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 560),
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: 52,
+                        child: FilledButton(
+                          onPressed: _canSave ? _saveProfile : null,
+                          style: FilledButton.styleFrom(
+                            textStyle: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          child: Text(t('حفظ التغييرات')),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+// ───────────────────────── Search & history ─────────────────────────
+
+class SearchPage extends StatefulWidget {
+  final List<Expense> expenses;
+  const SearchPage({super.key, required this.expenses});
+
+  @override
+  State<SearchPage> createState() => _SearchPageState();
+}
+
+class _SearchPageState extends State<SearchPage> {
+  String _query = '';
+  String? _category; // null = all categories
+
+  List<Expense> get _results {
+    final q = _query.trim().toLowerCase();
+    final list = widget.expenses.where((e) {
+      if (_category != null && e.category != _category) return false;
+      if (q.isEmpty) return true;
+      return e.title.toLowerCase().contains(q) ||
+          t(e.category).toLowerCase().contains(q);
+    }).toList();
+    list.sort((a, b) => b.date.compareTo(a.date));
+    return list;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LangBuilder(
+      builder: (context) {
+        final results = _results;
+        final total = results.fold<double>(0, (sum, e) => sum + e.amount);
 
         return AppBackground(
           child: Scaffold(
@@ -1414,80 +1885,84 @@ class _ProfilePageState extends State<ProfilePage> {
                 icon: const Icon(Icons.arrow_back),
                 onPressed: () => Navigator.pop(context),
               ),
-              title: Text(t('الملف الشخصي')),
+              title: Text(t('بحث وسجل المصروفات')),
               actions: const [LangToggle()],
             ),
-            body: ListView(
-              padding: const EdgeInsets.all(16),
+            body: Column(
               children: [
-                const SizedBox(height: 8),
-                Center(
-                  child: CircleAvatar(
-                    radius: 44,
-                    backgroundColor: Theme.of(context).colorScheme.primary,
-                    child: name.isEmpty
-                        ? const Icon(
-                            Icons.person,
-                            size: 44,
-                            color: Colors.white,
-                          )
-                        : Text(
-                            name.substring(0, 1).toUpperCase(),
-                            style: const TextStyle(
-                              fontSize: 36,
-                              color: Colors.white,
-                            ),
-                          ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: TextField(
+                    onChanged: (v) => setState(() => _query = v),
+                    decoration: InputDecoration(
+                      hintText: t('ابحث بالوصف أو التصنيف'),
+                      prefixIcon: const Icon(Icons.search),
+                      border: const OutlineInputBorder(),
+                      filled: true,
+                      fillColor: Theme.of(context).colorScheme.surface,
+                    ),
                   ),
                 ),
-                const SizedBox(height: 24),
-                TextField(
-                  controller: _nameCtrl,
-                  onChanged: (_) => setState(() {}),
-                  decoration: _field(t('الاسم'), Icons.person_outline),
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: _emailCtrl,
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: _field(
-                    t('البريد الإلكتروني'),
-                    Icons.email_outlined,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: _phoneCtrl,
-                  keyboardType: TextInputType.phone,
-                  decoration: _field(t('رقم الهاتف'), Icons.phone_outlined),
-                ),
-                const SizedBox(height: 24),
                 SizedBox(
                   height: 48,
-                  child: FilledButton(
-                    onPressed: _saveProfile,
-                    child: Text(t('حفظ التغييرات')),
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    children: [
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 8),
+                        child: ChoiceChip(
+                          label: Text(t('الكل')),
+                          selected: _category == null,
+                          onSelected: (_) => setState(() => _category = null),
+                        ),
+                      ),
+                      for (final c in categories.keys)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 8),
+                          child: ChoiceChip(
+                            label: Text(t(c)),
+                            selected: _category == c,
+                            onSelected: (_) => setState(() => _category = c),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 16),
-                const Divider(),
-                ListTile(
-                  leading: const Icon(Icons.translate),
-                  title: Text(t('اللغة')),
-                  trailing: Text(appLang.value == 'ar' ? 'العربية' : 'English'),
-                  onTap: () => setLang(appLang.value == 'ar' ? 'en' : 'ar'),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('${results.length} ${t('نتيجة')}'),
+                      Text(
+                        '${total.toStringAsFixed(2)} ₪',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
                 ),
-                ListTile(
-                  leading: const Icon(Icons.lock_outline),
-                  title: Text(t('تغيير رمز القفل')),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: _changePin,
-                ),
-                ListTile(
-                  leading: const Icon(Icons.logout),
-                  title: Text(t('قفل التطبيق')),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: _lock,
+                Expanded(
+                  child: results.isEmpty
+                      ? Center(child: Text(t('لا توجد نتائج')))
+                      : ListView.builder(
+                          itemCount: results.length,
+                          itemBuilder: (context, i) {
+                            final e = results[i];
+                            return ListTile(
+                              leading: Icon(
+                                categories[e.category] ?? Icons.more_horiz,
+                              ),
+                              title: Text(e.title),
+                              subtitle: Text(
+                                '${t(e.category)} • ${fmtDate(e.date)}',
+                              ),
+                              trailing: Text(
+                                '${e.amount.toStringAsFixed(2)} ₪',
+                              ),
+                            );
+                          },
+                        ),
                 ),
               ],
             ),
