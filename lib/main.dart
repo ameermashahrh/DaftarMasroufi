@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
+import 'package:local_auth/local_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -16,7 +17,7 @@ Future<void> setLang(String lang) async {
 
 /// Arabic text is the key; English translations live here.
 const Map<String, String> _en = {
-  'دفتر مصروفي': 'DaftarMasroufi',
+  'DaftarMasroufi': 'DaftarMasroufi',
   'مرحباً،': 'Hello,',
   'طعام': 'Food',
   'مواصلات': 'Transport',
@@ -96,15 +97,15 @@ const Map<String, String> _en = {
   'لديك تغييرات غير محفوظة.': 'You have unsaved changes.',
   'تجاهل': 'Discard',
   'البقاء': 'Stay',
-  // New translations
   'المظهر': 'Appearance',
   'فاتح': 'Light',
   'داكن': 'Dark',
   'النظام': 'System',
   'ينسخ كل المصروفات إلى الحافظة': 'Copies all expenses to the clipboard',
   'يعيدك إلى شاشة القفل فوراً': 'Returns you to the lock screen immediately',
-  'تعديل': 'Edit',
   'اسمك': 'Your name',
+  'افتح القفل ببصمتك': 'Unlock with your fingerprint',
+  'استخدم البصمة': 'Use fingerprint',
 };
 
 final ValueNotifier<ThemeMode> appTheme = ValueNotifier<ThemeMode>(
@@ -167,7 +168,6 @@ const List<String> _weekdaysEn = [
 String weekdayName(int weekday) =>
     (appLang.value == 'ar' ? _weekdaysAr : _weekdaysEn)[weekday - 1];
 
-/// Rebuilds its child whenever the language changes.
 class LangBuilder extends StatelessWidget {
   final WidgetBuilder builder;
   const LangBuilder({super.key, required this.builder});
@@ -271,7 +271,6 @@ Future<void> main() async {
   if (themeStr != null) {
     appTheme.value = _parseThemeMode(themeStr);
   } else {
-    // Migrate from old 'dark' key
     final oldDark = prefs.getBool('dark');
     appTheme.value = oldDark == null
         ? ThemeMode.system
@@ -303,7 +302,7 @@ class MyApp extends StatelessWidget {
       builder: (context, themeMode, _) => ValueListenableBuilder<String>(
         valueListenable: appLang,
         builder: (context, lang, _) => MaterialApp(
-          title: t('مصروفي اليومي'),
+          title: t('DaftarMasroufi'),
           theme: ThemeData(colorSchemeSeed: Colors.teal, useMaterial3: true),
           darkTheme: ThemeData(
             colorSchemeSeed: Colors.teal,
@@ -646,7 +645,7 @@ class _HomePageState extends State<HomePage> {
               backgroundColor: Colors.transparent,
               scrolledUnderElevation: 0,
               title: Text(
-                _name.isEmpty ? t('مصروفي اليومي') : '${t('مرحباً،')} $_name',
+                _name.isEmpty ? t('DaftarMasroufi') : '${t('مرحباً،')} $_name',
               ),
               actions: [
                 const LangToggle(),
@@ -1014,7 +1013,7 @@ class WelcomePage extends StatelessWidget {
                   const AppLogo(size: 130),
                   const SizedBox(height: 28),
                   Text(
-                    t('مصروفي اليومي'),
+                    t('DaftarMasroufi'),
                     style: const TextStyle(
                       fontSize: 32,
                       fontWeight: FontWeight.bold,
@@ -1057,7 +1056,7 @@ class WelcomePage extends StatelessWidget {
   }
 }
 
-// ───────────────────────── PIN lock ─────────────────────────
+// ───────────────────────── PIN lock (with biometrics) ─────────────────────────
 
 class LockPage extends StatefulWidget {
   const LockPage({super.key});
@@ -1072,6 +1071,9 @@ class _LockPageState extends State<LockPage> {
   String _entry = '';
   String? _firstEntry;
   String? _error;
+  final LocalAuthentication _auth = LocalAuthentication();
+  bool _biometricAvailable = false;
+  bool _biometricPrompted = false;
 
   @override
   void initState() {
@@ -1086,6 +1088,38 @@ class _LockPageState extends State<LockPage> {
       _savedPin = prefs.getString('pin');
       _loading = false;
     });
+    if (_savedPin != null) {
+      _checkBiometrics();
+    }
+  }
+
+  Future<void> _checkBiometrics() async {
+    try {
+      final supported = await _auth.isDeviceSupported();
+      final canCheck = await _auth.canCheckBiometrics;
+      final enrolled = await _auth.getAvailableBiometrics();
+      final available = supported && canCheck && enrolled.isNotEmpty;
+      if (!mounted) return;
+      setState(() => _biometricAvailable = available);
+      if (available) _promptBiometric();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _biometricAvailable = false);
+    }
+  }
+
+  Future<void> _promptBiometric() async {
+    if (_biometricPrompted || !_biometricAvailable || _savedPin == null) return;
+    _biometricPrompted = true;
+    try {
+      final ok = await _auth.authenticate(
+        localizedReason: t('افتح القفل ببصمتك'),
+        biometricOnly: true,
+      );
+      if (ok && mounted) _enter();
+    } catch (_) {
+      // أُلغيت المحاولة أو فشلت: تبقى شاشة PIN كما هي.
+    }
   }
 
   String get _title {
@@ -1184,6 +1218,8 @@ class _LockPageState extends State<LockPage> {
                 _entry = '';
                 _firstEntry = null;
                 _error = null;
+                _biometricAvailable = false;
+                _biometricPrompted = false;
               });
             },
             child: Text(t('حذف وإعادة الضبط')),
@@ -1319,6 +1355,25 @@ class _LockPageState extends State<LockPage> {
                           ),
                         ),
                       ),
+                      if (_biometricAvailable && _savedPin != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: TextButton.icon(
+                            onPressed: () {
+                              _biometricPrompted = false;
+                              _promptBiometric();
+                            },
+                            icon: const Icon(
+                              Icons.fingerprint,
+                              color: Colors.white,
+                              size: 28,
+                            ),
+                            label: Text(
+                              t('استخدم البصمة'),
+                              style: const TextStyle(color: Colors.white),
+                            ),
+                          ),
+                        ),
                       _keypad(),
                       if (_savedPin != null)
                         TextButton(
@@ -1591,7 +1646,6 @@ class _ProfilePageState extends State<ProfilePage> {
     ),
   );
 
-  // ── NEW: Identity header (improvement #7) ──
   Widget _buildIdentityHeader() {
     final name = _nameCtrl.text.trim();
     final email = _emailCtrl.text.trim();
@@ -1697,7 +1751,6 @@ class _ProfilePageState extends State<ProfilePage> {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                     children: [
-                      // ── Identity header (improvement #7) ──
                       _buildIdentityHeader(),
 
                       // ── Account ──
@@ -1811,7 +1864,6 @@ class _ProfilePageState extends State<ProfilePage> {
                               ),
                             ),
                             const Divider(height: 1),
-                            // ── NEW: Theme mode selector (improvement #10) ──
                             Padding(
                               padding: const EdgeInsets.all(16),
                               child: Column(
@@ -1885,7 +1937,6 @@ class _ProfilePageState extends State<ProfilePage> {
                               onTap: _changePin,
                             ),
                             const Divider(height: 1),
-                            // ── NEW: subtitle + accent color (improvement #8) ──
                             ListTile(
                               leading: Icon(
                                 Icons.logout,
@@ -1911,7 +1962,6 @@ class _ProfilePageState extends State<ProfilePage> {
                       Card(
                         margin: EdgeInsets.zero,
                         clipBehavior: Clip.antiAlias,
-                        // ── NEW: subtitle (improvement #8) ──
                         child: ListTile(
                           leading: const Icon(Icons.file_download_outlined),
                           title: Text(
