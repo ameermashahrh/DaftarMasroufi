@@ -96,14 +96,47 @@ const Map<String, String> _en = {
   'لديك تغييرات غير محفوظة.': 'You have unsaved changes.',
   'تجاهل': 'Discard',
   'البقاء': 'Stay',
+  // New translations
+  'المظهر': 'Appearance',
+  'فاتح': 'Light',
+  'داكن': 'Dark',
+  'النظام': 'System',
+  'ينسخ كل المصروفات إلى الحافظة': 'Copies all expenses to the clipboard',
+  'يعيدك إلى شاشة القفل فوراً': 'Returns you to the lock screen immediately',
+  'تعديل': 'Edit',
+  'اسمك': 'Your name',
 };
 
-final ValueNotifier<bool> appDark = ValueNotifier<bool>(false);
+final ValueNotifier<ThemeMode> appTheme = ValueNotifier<ThemeMode>(
+  ThemeMode.system,
+);
 
-Future<void> setDark(bool value) async {
-  appDark.value = value;
+ThemeMode _parseThemeMode(String? s) {
+  switch (s) {
+    case 'light':
+      return ThemeMode.light;
+    case 'dark':
+      return ThemeMode.dark;
+    default:
+      return ThemeMode.system;
+  }
+}
+
+String _themeModeToString(ThemeMode m) {
+  switch (m) {
+    case ThemeMode.light:
+      return 'light';
+    case ThemeMode.dark:
+      return 'dark';
+    case ThemeMode.system:
+      return 'system';
+  }
+}
+
+Future<void> setThemeMode(ThemeMode value) async {
+  appTheme.value = value;
   final prefs = await SharedPreferences.getInstance();
-  await prefs.setBool('dark', value);
+  await prefs.setString('theme_mode', _themeModeToString(value));
 }
 
 String fmtDate(DateTime d) =>
@@ -234,7 +267,16 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
   appLang.value = prefs.getString('lang') ?? 'ar';
-  appDark.value = prefs.getBool('dark') ?? false;
+  final themeStr = prefs.getString('theme_mode');
+  if (themeStr != null) {
+    appTheme.value = _parseThemeMode(themeStr);
+  } else {
+    // Migrate from old 'dark' key
+    final oldDark = prefs.getBool('dark');
+    appTheme.value = oldDark == null
+        ? ThemeMode.system
+        : (oldDark ? ThemeMode.dark : ThemeMode.light);
+  }
   runApp(const MyApp());
 }
 
@@ -256,9 +298,9 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<bool>(
-      valueListenable: appDark,
-      builder: (context, dark, _) => ValueListenableBuilder<String>(
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: appTheme,
+      builder: (context, themeMode, _) => ValueListenableBuilder<String>(
         valueListenable: appLang,
         builder: (context, lang, _) => MaterialApp(
           title: t('مصروفي اليومي'),
@@ -268,7 +310,7 @@ class MyApp extends StatelessWidget {
             brightness: Brightness.dark,
             useMaterial3: true,
           ),
-          themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+          themeMode: themeMode,
           builder: (context, child) => Directionality(
             textDirection: lang == 'ar' ? TextDirection.rtl : TextDirection.ltr,
             child: child!,
@@ -1025,10 +1067,10 @@ class LockPage extends StatefulWidget {
 }
 
 class _LockPageState extends State<LockPage> {
-  String? _savedPin; // null = no PIN created yet
+  String? _savedPin;
   bool _loading = true;
   String _entry = '';
-  String? _firstEntry; // first entry while creating a PIN
+  String? _firstEntry;
   String? _error;
 
   @override
@@ -1130,11 +1172,11 @@ class _LockPageState extends State<LockPage> {
           FilledButton(
             onPressed: () async {
               final lang = appLang.value;
-              final dark = appDark.value;
+              final theme = appTheme.value;
               final prefs = await SharedPreferences.getInstance();
               await prefs.clear();
               await prefs.setString('lang', lang);
-              await prefs.setBool('dark', dark);
+              await prefs.setString('theme_mode', _themeModeToString(theme));
               if (!mounted || !ctx.mounted) return;
               Navigator.pop(ctx);
               setState(() {
@@ -1549,12 +1591,71 @@ class _ProfilePageState extends State<ProfilePage> {
     ),
   );
 
+  // ── NEW: Identity header (improvement #7) ──
+  Widget _buildIdentityHeader() {
+    final name = _nameCtrl.text.trim();
+    final email = _emailCtrl.text.trim();
+    final initial = name.isNotEmpty ? name.characters.first : '؟';
+    final scheme = Theme.of(context).colorScheme;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: Column(
+        children: [
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              CircleAvatar(
+                radius: 44,
+                backgroundColor: scheme.primaryContainer,
+                child: name.isEmpty
+                    ? Icon(
+                        Icons.person,
+                        size: 44,
+                        color: scheme.onPrimaryContainer,
+                      )
+                    : Text(
+                        initial.toUpperCase(),
+                        style: TextStyle(
+                          fontSize: 34,
+                          fontWeight: FontWeight.bold,
+                          color: scheme.onPrimaryContainer,
+                        ),
+                      ),
+              ),
+              Positioned(
+                bottom: -2,
+                left: -2,
+                child: CircleAvatar(
+                  radius: 15,
+                  backgroundColor: scheme.primary,
+                  child: Icon(Icons.edit, size: 16, color: scheme.onPrimary),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            name.isEmpty ? t('اسمك') : name,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+          ),
+          if (email.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                email,
+                style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return LangBuilder(
       builder: (context) {
-        final name = _nameCtrl.text.trim();
-
         return PopScope(
           canPop: !_dirty,
           onPopInvokedWithResult: (didPop, result) async {
@@ -1596,32 +1697,8 @@ class _ProfilePageState extends State<ProfilePage> {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                     children: [
-                      const SizedBox(height: 8),
-                      Center(
-                        child: CircleAvatar(
-                          radius: 44,
-                          backgroundColor: Theme.of(context)
-                              .colorScheme
-                              .primary,
-                          child: name.isEmpty
-                              ? Icon(
-                                  Icons.person,
-                                  size: 44,
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onPrimary,
-                                )
-                              : Text(
-                                  name.substring(0, 1).toUpperCase(),
-                                  style: TextStyle(
-                                    fontSize: 36,
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onPrimary,
-                                  ),
-                                ),
-                        ),
-                      ),
+                      // ── Identity header (improvement #7) ──
+                      _buildIdentityHeader(),
 
                       // ── Account ──
                       _sectionHeader(t('الحساب')),
@@ -1734,26 +1811,57 @@ class _ProfilePageState extends State<ProfilePage> {
                               ),
                             ),
                             const Divider(height: 1),
-                            ValueListenableBuilder<bool>(
-                              valueListenable: appDark,
-                              builder: (context, dark, _) => ListTile(
-                                leading: const Icon(Icons.dark_mode_outlined),
-                                title: Text(
-                                  t('الوضع الداكن'),
-                                  style: const TextStyle(fontSize: 16),
-                                ),
-                                trailing: Switch(
-                                  value: dark,
-                                  onChanged: setDark,
-                                  thumbIcon: WidgetStateProperty.resolveWith(
-                                    (states) => Icon(
-                                      states.contains(WidgetState.selected)
-                                          ? Icons.dark_mode
-                                          : Icons.light_mode,
-                                    ),
+                            // ── NEW: Theme mode selector (improvement #10) ──
+                            Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      const Icon(Icons.brightness_6_outlined),
+                                      const SizedBox(width: 16),
+                                      Text(
+                                        t('المظهر'),
+                                        style: const TextStyle(fontSize: 16),
+                                      ),
+                                    ],
                                   ),
-                                ),
-                                onTap: () => setDark(!dark),
+                                  const SizedBox(height: 12),
+                                  ValueListenableBuilder<ThemeMode>(
+                                    valueListenable: appTheme,
+                                    builder: (context, mode, _) =>
+                                        SegmentedButton<ThemeMode>(
+                                          showSelectedIcon: false,
+                                          segments: [
+                                            ButtonSegment<ThemeMode>(
+                                              value: ThemeMode.light,
+                                              icon: const Icon(
+                                                Icons.light_mode_outlined,
+                                              ),
+                                              label: Text(t('فاتح')),
+                                            ),
+                                            ButtonSegment<ThemeMode>(
+                                              value: ThemeMode.dark,
+                                              icon: const Icon(
+                                                Icons.dark_mode_outlined,
+                                              ),
+                                              label: Text(t('داكن')),
+                                            ),
+                                            ButtonSegment<ThemeMode>(
+                                              value: ThemeMode.system,
+                                              icon: const Icon(
+                                                Icons.brightness_auto_outlined,
+                                              ),
+                                              label: Text(t('النظام')),
+                                            ),
+                                          ],
+                                          selected: {mode},
+                                          onSelectionChanged: (s) =>
+                                              setThemeMode(s.first),
+                                        ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
@@ -1777,11 +1885,19 @@ class _ProfilePageState extends State<ProfilePage> {
                               onTap: _changePin,
                             ),
                             const Divider(height: 1),
+                            // ── NEW: subtitle + accent color (improvement #8) ──
                             ListTile(
-                              leading: const Icon(Icons.logout),
+                              leading: Icon(
+                                Icons.logout,
+                                color: Theme.of(context).colorScheme.error,
+                              ),
                               title: Text(
                                 t('قفل التطبيق'),
                                 style: const TextStyle(fontSize: 16),
+                              ),
+                              subtitle: Text(
+                                t('يعيدك إلى شاشة القفل فوراً'),
+                                style: const TextStyle(fontSize: 13),
                               ),
                               trailing: const Icon(Icons.chevron_right),
                               onTap: _lock,
@@ -1795,11 +1911,16 @@ class _ProfilePageState extends State<ProfilePage> {
                       Card(
                         margin: EdgeInsets.zero,
                         clipBehavior: Clip.antiAlias,
+                        // ── NEW: subtitle (improvement #8) ──
                         child: ListTile(
                           leading: const Icon(Icons.file_download_outlined),
                           title: Text(
                             t('تصدير المصروفات (CSV)'),
                             style: const TextStyle(fontSize: 16),
+                          ),
+                          subtitle: Text(
+                            t('ينسخ كل المصروفات إلى الحافظة'),
+                            style: const TextStyle(fontSize: 13),
                           ),
                           trailing: const Icon(Icons.chevron_right),
                           onTap: _exportCsv,
@@ -1854,7 +1975,7 @@ class SearchPage extends StatefulWidget {
 
 class _SearchPageState extends State<SearchPage> {
   String _query = '';
-  String? _category; // null = all categories
+  String? _category;
 
   List<Expense> get _results {
     final q = _query.trim().toLowerCase();
