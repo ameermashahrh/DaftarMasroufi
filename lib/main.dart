@@ -16,7 +16,7 @@ Future<void> setLang(String lang) async {
 
 /// Arabic text is the key; English translations live here.
 const Map<String, String> _en = {
-  'مصروفي اليومي': 'My Daily Expenses',
+  'دفتر مصروفي': 'DaftarMasroufi',
   'مرحباً،': 'Hello,',
   'طعام': 'Food',
   'مواصلات': 'Transport',
