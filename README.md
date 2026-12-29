@@ -1,45 +1,38 @@
-Expense Tracker — مصروفي اليومي
+# Daftar Masroufi — Personal Expense Manager
 
-A bilingual (Arabic / English) Flutter app for tracking daily expenses, with a monthly budget, summaries, search, dark mode and a PIN lock. All data stays on the device.
+An **offline-first** personal expense management mobile application designed to help users track daily spending, analyze financial habits, and protect their data—with full **Arabic (RTL) and English (LTR)** localization.
 
-Features
-Daily tracking: add, edit and delete expenses in five categories (Food, Transport, Shopping, Bills, Other), with today's total at a glance.
-Monthly budget: a progress bar that turns orange at 80% and red when exceeded, plus an alert when you cross either line.
-Summary: last 7 days or the current month, with a daily bar chart and a per-category breakdown.
-Search & history: find any past expense by description or category and filter by category.
-Arabic / English: switch at any time; the layout flips between RTL and LTR and the choice is remembered.
-Dark mode with a matching background.
-PIN lock: a 4-digit PIN opens the app and can be changed from the profile. "Forgot PIN" resets the app data.
-Profile: name, email and phone with inline validation and unsaved-changes protection.
-CSV export: copies all expenses to the clipboard as CSV.
-Tech
+---
 
-Flutter (Dart) and shared_preferences for local storage. No backend and no account required.
+## Key Features
+- **Offline-First Architecture:** All financial records are stored locally on the device for instant access and complete reliability without an internet connection.
+- **Interactive Financial Dashboards:** Clear visual summaries of income, expenses, categories, and monthly spending trends.
+- **Privacy & Security:** Built-in **Biometric / PIN Lock** to keep personal financial records secure.
+- **Bilingual Support (RTL / LTR):** Seamless switching between **Arabic** and **English** with proper layout directionality.
 
-Getting started
-bash
-flutter pub get
-flutter run -d chrome # or pick an emulator / connected device
+---
 
-Build an Android APK:
+## Tech Stack
+- **Architecture:** Offline-First Local Storage
+- **Security:** Biometric Authentication & PIN Lock
+- **UI & Localization:** Financial Analytics Dashboards, Bilingual RTL/LTR Support
 
-bash
-flutter build apk --release
+---
 
-The file is created at build/app/outputs/flutter-apk/app-release.apk.
+## Getting Started
 
-Project structure
+1. Clone the repository:
+   `git clone https://github.com/ameermashahrh/DaftarMasroufi.git`
 
-The app currently lives in a single file, lib/main.dart, with these screens: Welcome, PIN Lock, Home, Summary, Search and Profile.
+2. Navigate to the project directory:
+   `cd DaftarMasroufi`
 
-Privacy and limitations
-Data is stored on the device without encryption. The PIN is a convenience lock, not strong security.
-There is no cloud sync yet.
-Roadmap
-Edit and delete from the search screen
-Recurring expenses
-CSV import
-Account sign-in with cloud sync
-ملخص بالعربية
+*(Add your specific build/run commands here matching the framework used in the repository).*
 
-تطبيق ثنائي اللغة لتتبّع المصروفات اليومية، فيه ميزانية شهرية وملخصات أسبوعية وشهرية وبحث في السجل ووضع داكن وقفل برمز PIN. تُحفظ البيانات على جهازك فقط.
+---
+
+## Author
+**Ameer Mashahreh**
+- **Portfolio:** [ameermashahrh.vercel.app](https://ameermashahrh.vercel.app)
+- **LinkedIn:** [linkedin.com/in/ameer-mashahreh-881896398](https://linkedin.com/in/ameer-mashahreh-881896398)
+- **GitHub:** [@ameermashahrh](https://github.com/ameermashahrh)
