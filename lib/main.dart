@@ -990,8 +990,315 @@ class AppLogo extends StatelessWidget {
   }
 }
 
-class WelcomePage extends StatelessWidget {
+class WelcomePage extends StatefulWidget {
   const WelcomePage({super.key});
+
+  @override
+  State<WelcomePage> createState() => _WelcomePageState();
+}
+
+class _WelcomePageState extends State<WelcomePage>
+    with SingleTickerProviderStateMixin {
+  static const Duration _cinematicDuration = Duration(seconds: 20);
+
+  late final AnimationController _c;
+  late final Animation<double> _sceneFadeIn;
+  late final Animation<double> _coinFade;
+  late final Animation<double> _coinFall;
+  late final Animation<double> _walletIn;
+  late final Animation<double> _coinToSlot;
+  late final Animation<double> _ripple;
+  late final Animation<double> _sweep;
+  late final Animation<double> _titleReveal;
+  late final Animation<double> _subtitleReveal;
+  late final Animation<double> _buttonReveal;
+  late final Animation<double> _glow;
+
+  bool _started = false;
+
+  Animation<double> _seg(double begin, double end, Curve curve) =>
+      CurvedAnimation(
+        parent: _c,
+        curve: Interval(begin, end, curve: curve),
+      );
+
+  @override
+  void initState() {
+    super.initState();
+    _c = AnimationController(vsync: this, duration: _cinematicDuration);
+
+    // كل 0.01 من القيمة = 0.2 ثانية (المجموع 20 ثانية)
+    _sceneFadeIn = _seg(0.00, 0.10, Curves.easeOut); // 0–2s ستارة سوداء تفتح
+    _coinFade = _seg(0.05, 0.09, Curves.easeOut); // 1–1.8s ظهور العملة
+    _coinFall = _seg(0.06, 0.20, Curves.easeInOutCubic); // 1.2–4s هبوط العملة
+    _walletIn = _seg(0.20, 0.35, Curves.easeOutBack); // 4–7s ظهور المحفظة
+    _coinToSlot = _seg(
+      0.32,
+      0.42,
+      Curves.easeInOutCubic,
+    ); // 6.4–8.4s استقرار العملة
+    _ripple = _seg(0.42, 0.52, Curves.easeOut); // 8.4–10.4s حلقة الضوء
+    _sweep = _seg(0.44, 0.60, Curves.easeInOut); // 8.8–12s شعاع الضوء
+    _titleReveal = _seg(0.56, 0.72, Curves.easeOutCubic); // 11.2–14.4s الاسم
+    _subtitleReveal = _seg(
+      0.68,
+      0.82,
+      Curves.easeOutCubic,
+    ); // 13.6–16.4s العبارة
+    _buttonReveal = _seg(0.80, 0.92, Curves.easeOutCubic); // 16–18.4s الزر
+    _glow = _seg(0.86, 0.98, Curves.easeInOut); // 17.2–19.6s نبضة التوهج
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (reduceMotion) {
+      _c.value = 1.0;
+    } else {
+      _c.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  void _goNext() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const LockPage()),
+    );
+  }
+
+  // ── المشهد الرئيسي: المحفظة + العملة + التوهج ──
+  Widget _buildHero() {
+    const walletSize = 150.0;
+    const coinSize = 88.0;
+    const slotOffset = 37.5; // مكان العملة النهائي داخل المحفظة
+
+    return SizedBox(
+      width: walletSize * 1.5,
+      height: walletSize * 1.5,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          // حلقة الضوء لحظة استقرار العملة
+          AnimatedBuilder(
+            animation: _ripple,
+            builder: (context, _) {
+              final t = _ripple.value;
+              if (t <= 0 || t >= 1) return const SizedBox.shrink();
+              return Transform.scale(
+                scale: 0.75 + t * 0.95,
+                child: Opacity(
+                  opacity: ((1 - t) * 0.6).clamp(0.0, 1.0).toDouble(),
+                  child: Container(
+                    width: walletSize,
+                    height: walletSize,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.amber, width: 2.4),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+
+          // المحفظة البيضاء
+          AnimatedBuilder(
+            animation: Listenable.merge([_walletIn, _glow]),
+            builder: (context, child) {
+              final t = _walletIn.value;
+              final glowT = _glow.value;
+              final glow = (glowT > 0 && glowT < 1)
+                  ? (1 - (glowT * 2 - 1).abs()) * 26
+                  : 0.0;
+              return Opacity(
+                opacity: t.clamp(0.0, 1.0).toDouble(),
+                child: Transform.scale(
+                  scale: 0.72 + 0.28 * t,
+                  child: Container(
+                    width: walletSize,
+                    height: walletSize,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white,
+                      boxShadow: [
+                        const BoxShadow(
+                          color: Color(0x40000000),
+                          blurRadius: 28,
+                          offset: Offset(0, 12),
+                        ),
+                        if (glow > 0)
+                          BoxShadow(
+                            color: const Color(0x66FFC107),
+                            blurRadius: glow,
+                            spreadRadius: glow * 0.15,
+                          ),
+                      ],
+                    ),
+                    child: Icon(
+                      Icons.account_balance_wallet_rounded,
+                      size: walletSize * 0.5,
+                      color: const Color(0xFF00695C),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+
+          // عملة الشيكل الذهبية
+          AnimatedBuilder(
+            animation: _c,
+            builder: (context, child) {
+              final fall = _coinFall.value; // هبوط 0→1
+              final slot = _coinToSlot.value; // انتقال للفتحة 0→1
+              final fade = _coinFade.value;
+
+              final dy = -280.0 * (1 - fall); // من أعلى الشاشة للمركز
+              final rot = -0.55 * (1 - fall); // دوران أثناء الهبوط
+
+              final slotDx = slotOffset * slot;
+              final slotDy = slotOffset * slot;
+              final scale = 1.0 + (0.51 - 1.0) * slot; // تصغر عند الاستقرار
+
+              return Opacity(
+                opacity: fade.clamp(0.0, 1.0).toDouble(),
+                child: Transform.translate(
+                  offset: Offset(slotDx, dy + slotDy),
+                  child: Transform.rotate(
+                    angle: rot,
+                    child: Transform.scale(scale: scale, child: child),
+                  ),
+                ),
+              );
+            },
+            child: Container(
+              width: coinSize,
+              height: coinSize,
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFFFFE082),
+                    Color(0xFFFFC107),
+                    Color(0xFFF9A825),
+                  ],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Color(0x55FFC107),
+                    blurRadius: 24,
+                    spreadRadius: 2,
+                  ),
+                ],
+              ),
+              child: Text(
+                '₪',
+                style: TextStyle(
+                  fontSize: coinSize * 0.46,
+                  fontWeight: FontWeight.w800,
+                  color: const Color(0xFF004D40),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── الجزيئات الهادئة في الخلفية ──
+  Widget _buildParticles() {
+    return IgnorePointer(
+      child: Stack(children: [for (var i = 0; i < 14; i++) _particle(i)]),
+    );
+  }
+
+  Widget _particle(int i) {
+    final fx = -0.85 + ((i * 53) % 100) / 100 * 1.7;
+    final fy = 0.75 - ((i * 37) % 100) / 100 * 1.5;
+    final dotSize = 3.0 + (i % 3) * 1.6;
+    final delay = 0.04 + (i % 5) * 0.06;
+    final baseOpacity = 0.12 + (i % 4) * 0.045;
+
+    return Align(
+      alignment: Alignment(fx, fy),
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (context, _) {
+          final raw = (_c.value - delay) / 0.55;
+          if (raw < 0) return const SizedBox.shrink();
+          final t = raw % 1.0; // حركة مستمرة طوال المشهد
+          final endFade = ((1.0 - _c.value) / 0.08).clamp(0.0, 1.0);
+          final opacity =
+              ((t < 0.5 ? t * 2 : (1 - t) * 2) * baseOpacity) * endFade;
+          return Opacity(
+            opacity: opacity.clamp(0.0, 1.0).toDouble(),
+            child: Transform.translate(
+              offset: Offset(0, -70 * t),
+              child: Container(
+                width: dotSize,
+                height: dotSize,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  // ── شعاع الضوء المائل ──
+  Widget _buildSweep(BuildContext context) {
+    final w = MediaQuery.of(context).size.width;
+    return IgnorePointer(
+      child: Stack(
+        children: [
+          AnimatedBuilder(
+            animation: _sweep,
+            builder: (context, child) {
+              final t = _sweep.value;
+              if (t <= 0 || t >= 1) return const SizedBox.shrink();
+              final x = -w * 0.9 + (w * 1.9) * t;
+              return Transform.translate(offset: Offset(x, 0), child: child);
+            },
+            child: Transform.rotate(
+              angle: -0.5,
+              child: Container(
+                width: 140,
+                height: 900,
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [
+                      Color(0x00FFFFFF),
+                      Color(0x22FFFFFF),
+                      Color(0x00FFFFFF),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1001,53 +1308,135 @@ class WelcomePage extends StatelessWidget {
         child: Scaffold(
           backgroundColor: Colors.transparent,
           body: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                children: [
-                  const Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: LangToggle(labeled: true, color: Colors.white),
-                  ),
-                  const Spacer(flex: 2),
-                  const AppLogo(size: 130),
-                  const SizedBox(height: 28),
-                  Text(
-                    t('DaftarMasroufi'),
-                    style: const TextStyle(
-                      fontSize: 32,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    t('تتبّع مصروفاتك بسهولة وخطّط لميزانيتك'),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 16, color: Colors.white70),
-                  ),
-                  const Spacer(flex: 3),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: Colors.white,
-                        foregroundColor: const Color(0xFF004D40),
+            child: Stack(
+              children: [
+                Positioned.fill(child: _buildParticles()),
+
+                // محتوى الصفحة
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          TextButton(
+                            onPressed: _goNext,
+                            style: TextButton.styleFrom(
+                              foregroundColor: Colors.white70,
+                            ),
+                            child: Text(t('تخطي')),
+                          ),
+                          const Spacer(),
+                          const LangToggle(labeled: true, color: Colors.white),
+                        ],
                       ),
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => const LockPage()),
+                      const Spacer(flex: 2),
+                      _buildHero(),
+                      const SizedBox(height: 24),
+
+                      // اسم التطبيق: كشف من الأسفل بقناع
+                      AnimatedBuilder(
+                        animation: _titleReveal,
+                        builder: (context, child) {
+                          final t = _titleReveal.value.clamp(0.0, 1.0);
+                          return ClipRect(
+                            child: Align(
+                              alignment: Alignment.center,
+                              heightFactor: t.toDouble(),
+                              child: Opacity(
+                                opacity: t.toDouble(),
+                                child: Transform.translate(
+                                  offset: Offset(0, 18 * (1 - t)),
+                                  child: child,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                        child: Text(
+                          t('DaftarMasroufi'),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 34,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.4,
+                            color: Colors.white,
+                          ),
+                        ),
                       ),
-                      child: Text(
-                        t('ابدأ'),
-                        style: const TextStyle(fontSize: 18),
+                      const SizedBox(height: 10),
+
+                      FadeTransition(
+                        opacity: _subtitleReveal,
+                        child: SlideTransition(
+                          position: Tween<Offset>(
+                            begin: const Offset(0, 0.3),
+                            end: Offset.zero,
+                          ).animate(_subtitleReveal),
+                          child: Text(
+                            t('تتبّع مصروفاتك بسهولة وخطّط لميزانيتك'),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              height: 1.45,
+                              color: Colors.white70,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                      const Spacer(flex: 3),
+
+                      FadeTransition(
+                        opacity: _buttonReveal,
+                        child: SlideTransition(
+                          position: Tween<Offset>(
+                            begin: const Offset(0, 0.2),
+                            end: Offset.zero,
+                          ).animate(_buttonReveal),
+                          child: SizedBox(
+                            width: double.infinity,
+                            height: 52,
+                            child: FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: Colors.white,
+                                foregroundColor: const Color(0xFF004D40),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                              ),
+                              onPressed: _goNext,
+                              child: Text(
+                                t('ابدأ'),
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
                   ),
-                  const SizedBox(height: 16),
-                ],
-              ),
+                ),
+
+                Positioned.fill(child: _buildSweep(context)),
+
+                // الستارة السوداء التي تفتح في أول ثانيتين
+                AnimatedBuilder(
+                  animation: _sceneFadeIn,
+                  builder: (context, _) {
+                    final t = _sceneFadeIn.value.clamp(0.0, 1.0);
+                    if (t >= 1) return const SizedBox.shrink();
+                    return IgnorePointer(
+                      child: Container(
+                        color: Colors.black.withValues(alpha: 1 - t),
+                      ),
+                    );
+                  },
+                ),
+              ],
             ),
           ),
         ),
