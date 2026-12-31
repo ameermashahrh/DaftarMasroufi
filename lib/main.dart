@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -106,6 +107,11 @@ const Map<String, String> _en = {
   'اسمك': 'Your name',
   'افتح القفل ببصمتك': 'Unlock with your fingerprint',
   'استخدم البصمة': 'Use fingerprint',
+  'تخطي': 'Skip',
+  'المزيد': 'More',
+  'إضافة مصروف': 'Add expense',
+  'أضف أول مصروف لك وابدأ بتتبّع يومك':
+      'Add your first expense and start tracking your day',
 };
 
 final ValueNotifier<ThemeMode> appTheme = ValueNotifier<ThemeMode>(
@@ -297,17 +303,28 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final lightBase = ThemeData(
+      colorSchemeSeed: Colors.teal,
+      useMaterial3: true,
+    );
+    final darkBase = ThemeData(
+      colorSchemeSeed: Colors.teal,
+      brightness: Brightness.dark,
+      useMaterial3: true,
+    );
+
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: appTheme,
       builder: (context, themeMode, _) => ValueListenableBuilder<String>(
         valueListenable: appLang,
         builder: (context, lang, _) => MaterialApp(
+          debugShowCheckedModeBanner: false,
           title: t('DaftarMasroufi'),
-          theme: ThemeData(colorSchemeSeed: Colors.teal, useMaterial3: true),
-          darkTheme: ThemeData(
-            colorSchemeSeed: Colors.teal,
-            brightness: Brightness.dark,
-            useMaterial3: true,
+          theme: lightBase.copyWith(
+            textTheme: GoogleFonts.cairoTextTheme(lightBase.textTheme),
+          ),
+          darkTheme: darkBase.copyWith(
+            textTheme: GoogleFonts.cairoTextTheme(darkBase.textTheme),
           ),
           themeMode: themeMode,
           builder: (context, child) => Directionality(
@@ -648,7 +665,6 @@ class _HomePageState extends State<HomePage> {
                 _name.isEmpty ? t('DaftarMasroufi') : '${t('مرحباً،')} $_name',
               ),
               actions: [
-                const LangToggle(),
                 IconButton(
                   icon: const Icon(Icons.search),
                   tooltip: t('بحث وسجل المصروفات'),
@@ -664,36 +680,69 @@ class _HomePageState extends State<HomePage> {
                   tooltip: t('الملف الشخصي'),
                   onPressed: _openProfile,
                 ),
-                IconButton(
-                  icon: const Icon(Icons.bar_chart),
-                  tooltip: t('الملخص'),
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => SummaryPage(expenses: _expenses),
+                PopupMenuButton<String>(
+                  tooltip: t('المزيد'),
+                  onSelected: (value) {
+                    if (value == 'summary') {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => SummaryPage(expenses: _expenses),
+                        ),
+                      );
+                    }
+                  },
+                  itemBuilder: (context) => [
+                    PopupMenuItem(
+                      value: 'summary',
+                      child: Row(
+                        children: [
+                          const Icon(Icons.bar_chart),
+                          const SizedBox(width: 12),
+                          Text(t('الملخص')),
+                        ],
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ],
             ),
             body: Column(
               children: [
+                // ── بطاقة مجموع اليوم (البطل البصري) ──
                 Card(
-                  margin: const EdgeInsets.all(16),
+                  margin: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  elevation: 0,
+                  color: Theme.of(context).colorScheme.primaryContainer,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                  ),
                   child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           t('مجموع اليوم'),
-                          style: const TextStyle(fontSize: 18),
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onPrimaryContainer
+                                .withValues(alpha: 0.85),
+                          ),
                         ),
+                        const SizedBox(height: 8),
                         Text(
                           '${_total.toStringAsFixed(2)} ₪',
-                          style: const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.bold,
+                          style: TextStyle(
+                            fontSize: 36,
+                            fontWeight: FontWeight.w800,
+                            height: 1.1,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onPrimaryContainer,
                           ),
                         ),
                       ],
@@ -703,7 +752,52 @@ class _HomePageState extends State<HomePage> {
                 _budgetCard(),
                 Expanded(
                   child: today.isEmpty
-                      ? Center(child: Text(t('لا توجد مصروفات اليوم')))
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(32),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.receipt_long_outlined,
+                                  size: 64,
+                                  color: Theme.of(context).colorScheme.outline,
+                                ),
+                                const SizedBox(height: 16),
+                                Text(
+                                  t('لا توجد مصروفات اليوم'),
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w600,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  t('أضف أول مصروف لك وابدأ بتتبّع يومك'),
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    height: 1.5,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant
+                                        .withValues(alpha: 0.85),
+                                  ),
+                                ),
+                                const SizedBox(height: 20),
+                                FilledButton.icon(
+                                  onPressed: () => _showExpenseDialog(),
+                                  icon: const Icon(Icons.add),
+                                  label: Text(t('إضافة مصروف')),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
                       : ListView.builder(
                           itemCount: today.length,
                           itemBuilder: (context, i) {
@@ -1027,26 +1121,17 @@ class _WelcomePageState extends State<WelcomePage>
     super.initState();
     _c = AnimationController(vsync: this, duration: _cinematicDuration);
 
-    // كل 0.01 من القيمة = 0.2 ثانية (المجموع 20 ثانية)
-    _sceneFadeIn = _seg(0.00, 0.10, Curves.easeOut); // 0–2s ستارة سوداء تفتح
-    _coinFade = _seg(0.05, 0.09, Curves.easeOut); // 1–1.8s ظهور العملة
-    _coinFall = _seg(0.06, 0.20, Curves.easeInOutCubic); // 1.2–4s هبوط العملة
-    _walletIn = _seg(0.20, 0.35, Curves.easeOutBack); // 4–7s ظهور المحفظة
-    _coinToSlot = _seg(
-      0.32,
-      0.42,
-      Curves.easeInOutCubic,
-    ); // 6.4–8.4s استقرار العملة
-    _ripple = _seg(0.42, 0.52, Curves.easeOut); // 8.4–10.4s حلقة الضوء
-    _sweep = _seg(0.44, 0.60, Curves.easeInOut); // 8.8–12s شعاع الضوء
-    _titleReveal = _seg(0.56, 0.72, Curves.easeOutCubic); // 11.2–14.4s الاسم
-    _subtitleReveal = _seg(
-      0.68,
-      0.82,
-      Curves.easeOutCubic,
-    ); // 13.6–16.4s العبارة
-    _buttonReveal = _seg(0.80, 0.92, Curves.easeOutCubic); // 16–18.4s الزر
-    _glow = _seg(0.86, 0.98, Curves.easeInOut); // 17.2–19.6s نبضة التوهج
+    _sceneFadeIn = _seg(0.00, 0.10, Curves.easeOut);
+    _coinFade = _seg(0.05, 0.09, Curves.easeOut);
+    _coinFall = _seg(0.06, 0.20, Curves.easeInOutCubic);
+    _walletIn = _seg(0.20, 0.35, Curves.easeOutBack);
+    _coinToSlot = _seg(0.32, 0.42, Curves.easeInOutCubic);
+    _ripple = _seg(0.42, 0.52, Curves.easeOut);
+    _sweep = _seg(0.44, 0.60, Curves.easeInOut);
+    _titleReveal = _seg(0.56, 0.72, Curves.easeOutCubic);
+    _subtitleReveal = _seg(0.68, 0.82, Curves.easeOutCubic);
+    _buttonReveal = _seg(0.80, 0.92, Curves.easeOutCubic);
+    _glow = _seg(0.86, 0.98, Curves.easeInOut);
   }
 
   @override
@@ -1075,11 +1160,10 @@ class _WelcomePageState extends State<WelcomePage>
     );
   }
 
-  // ── المشهد الرئيسي: المحفظة + العملة + التوهج ──
   Widget _buildHero() {
     const walletSize = 150.0;
     const coinSize = 88.0;
-    const slotOffset = 37.5; // مكان العملة النهائي داخل المحفظة
+    const slotOffset = 37.5;
 
     return SizedBox(
       width: walletSize * 1.5,
@@ -1087,7 +1171,6 @@ class _WelcomePageState extends State<WelcomePage>
       child: Stack(
         alignment: Alignment.center,
         children: [
-          // حلقة الضوء لحظة استقرار العملة
           AnimatedBuilder(
             animation: _ripple,
             builder: (context, _) {
@@ -1109,8 +1192,6 @@ class _WelcomePageState extends State<WelcomePage>
               );
             },
           ),
-
-          // المحفظة البيضاء
           AnimatedBuilder(
             animation: Listenable.merge([_walletIn, _glow]),
             builder: (context, child) {
@@ -1153,21 +1234,19 @@ class _WelcomePageState extends State<WelcomePage>
               );
             },
           ),
-
-          // عملة الشيكل الذهبية
           AnimatedBuilder(
             animation: _c,
             builder: (context, child) {
-              final fall = _coinFall.value; // هبوط 0→1
-              final slot = _coinToSlot.value; // انتقال للفتحة 0→1
+              final fall = _coinFall.value;
+              final slot = _coinToSlot.value;
               final fade = _coinFade.value;
 
-              final dy = -280.0 * (1 - fall); // من أعلى الشاشة للمركز
-              final rot = -0.55 * (1 - fall); // دوران أثناء الهبوط
+              final dy = -280.0 * (1 - fall);
+              final rot = -0.55 * (1 - fall);
 
               final slotDx = slotOffset * slot;
               final slotDy = slotOffset * slot;
-              final scale = 1.0 + (0.51 - 1.0) * slot; // تصغر عند الاستقرار
+              final scale = 1.0 + (0.51 - 1.0) * slot;
 
               return Opacity(
                 opacity: fade.clamp(0.0, 1.0).toDouble(),
@@ -1218,7 +1297,6 @@ class _WelcomePageState extends State<WelcomePage>
     );
   }
 
-  // ── الجزيئات الهادئة في الخلفية ──
   Widget _buildParticles() {
     return IgnorePointer(
       child: Stack(children: [for (var i = 0; i < 14; i++) _particle(i)]),
@@ -1239,7 +1317,7 @@ class _WelcomePageState extends State<WelcomePage>
         builder: (context, _) {
           final raw = (_c.value - delay) / 0.55;
           if (raw < 0) return const SizedBox.shrink();
-          final t = raw % 1.0; // حركة مستمرة طوال المشهد
+          final t = raw % 1.0;
           final endFade = ((1.0 - _c.value) / 0.08).clamp(0.0, 1.0);
           final opacity =
               ((t < 0.5 ? t * 2 : (1 - t) * 2) * baseOpacity) * endFade;
@@ -1262,7 +1340,6 @@ class _WelcomePageState extends State<WelcomePage>
     );
   }
 
-  // ── شعاع الضوء المائل ──
   Widget _buildSweep(BuildContext context) {
     final w = MediaQuery.of(context).size.width;
     return IgnorePointer(
@@ -1311,8 +1388,6 @@ class _WelcomePageState extends State<WelcomePage>
             child: Stack(
               children: [
                 Positioned.fill(child: _buildParticles()),
-
-                // محتوى الصفحة
                 Padding(
                   padding: const EdgeInsets.all(24),
                   child: Column(
@@ -1333,8 +1408,6 @@ class _WelcomePageState extends State<WelcomePage>
                       const Spacer(flex: 2),
                       _buildHero(),
                       const SizedBox(height: 24),
-
-                      // اسم التطبيق: كشف من الأسفل بقناع
                       AnimatedBuilder(
                         animation: _titleReveal,
                         builder: (context, child) {
@@ -1365,7 +1438,6 @@ class _WelcomePageState extends State<WelcomePage>
                         ),
                       ),
                       const SizedBox(height: 10),
-
                       FadeTransition(
                         opacity: _subtitleReveal,
                         child: SlideTransition(
@@ -1385,7 +1457,6 @@ class _WelcomePageState extends State<WelcomePage>
                         ),
                       ),
                       const Spacer(flex: 3),
-
                       FadeTransition(
                         opacity: _buttonReveal,
                         child: SlideTransition(
@@ -1420,10 +1491,7 @@ class _WelcomePageState extends State<WelcomePage>
                     ],
                   ),
                 ),
-
                 Positioned.fill(child: _buildSweep(context)),
-
-                // الستارة السوداء التي تفتح في أول ثانيتين
                 AnimatedBuilder(
                   animation: _sceneFadeIn,
                   builder: (context, _) {
